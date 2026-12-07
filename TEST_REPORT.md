@@ -1,71 +1,64 @@
-# Vintage Verb 1.5.0: test report
+# Vintage Verb 1.5.0: test report (corrected beta candidate)
 
-**Status: 1.5.0 beta, macOS only.** Automated checks pass (see below). No DAW has been tested by hand, and Windows has not been built or tested. Not a supported release.
+**Status: 1.5.0 beta, macOS only, corrected candidate.** Automated checks pass on this build (see below). No DAW has been tested by hand, and Windows has not been built or tested from this source. Not a supported release.
 
 Status key: **Verified** = run and passed on this machine. **Not tested** = not run. **Needs real hardware** = cannot be run on the build machine.
 
-## macOS build (Release, universal)
+## What changed from the earlier 1.5.0 beta
+
+1. Fix in `PluginProcessor.cpp` (`readParams()`): saved values that are not finite fall back to their defaults, and algorithm and character indices are clamped before use. Valid saved values load as before.
+2. Public build option `VV_EXCLUDE_VALHALLA_PRESETS` (set ON for this candidate): the 160 ValhallaVintageVerb-derived factory presets are left out until their licence is verified. The build has 15 factory presets. None of the Valhalla preset names appear in the binaries (checked with `strings`).
+3. Tests updated for the new preset count, and a hostile-state test added (`tests/plugin_check.cpp`).
+
+The DSP source (`src/dsp/ReverbEngine.cpp`) is unchanged. Its MD5 matches the release-prep backup.
+
+## macOS build (Release, universal, public build)
 
 | Check | Result |
 |---|---|
-| Release build, arm64 + x86_64 (`CMAKE_OSX_ARCHITECTURES="arm64;x86_64"`, deployment target 11.0) | **Verified.** Built clean. |
-| Architectures in AU binary (`lipo -archs`) | **Verified:** `x86_64 arm64` |
-| Architectures in VST3 binary | **Verified:** `x86_64 arm64` |
-| Architectures in standalone app binary | **Verified:** `x86_64 arm64` |
-| Architectures in the installed AU (`~/Library/Audio/Plug-Ins/Components`) | **Verified:** `x86_64 arm64` |
-| Bundle identifier, version, AU identity (in the package payload) | **Verified:** `com.vintageverbproject.vintageverb`, 1.5.0 / 1.5.0. AU: manufacturer `Vvrb`, subtype `Vvrb`, type `aufx`, name `VintageVerbProject: Vintage Verb`. |
-| Bundle signature (ad hoc, `codesign --verify --deep --strict`) | **Verified** for all three bundles, in the package payload. Ad hoc only, not Developer ID. |
-| Headless controls check (every control, algorithm, character, preset, parameter range) | **Verified:** 260 passed, 0 failed |
-| Headless plug-in check (processing, presets, state save/restore, legacy projects) | **Verified:** 1237 passed, 0 failed |
-| Headless UI check (layout, overlaps, label fit, control wiring) | **Verified:** 470 passed, 0 failed |
-| `auval -v aufx Vvrb Vvrb` on the **installed** AU (`~/Library/Audio/Plug-Ins/Components/Vintage Verb.component`, a 1.5.0 build made earlier from the same sources) | **Verified: AU VALIDATION SUCCEEDED** (all tests passed, including render at 22050 / 44100 / 48000 / 96000 / 192000 Hz, parameter scheduling, MIDI, 1 and 2 channel tests). |
-| `auval -v aufx Vvrb Vvrb` on the **exact release AU**, installed to `~/Library/Audio/Plug-Ins/Components/Vintage Verb.component` (the release binary's MD5 matches the copy in the package payload) | **Verified: AU VALIDATION SUCCEEDED.** Component version 1.5.0 (0x10500). Manufacturer `VintageVerbProject` (`Vvrb`), type `aufx`, subtype `Vvrb`. Bundle `com.vintageverbproject.vintageverb`, 1.5.0 / 1.5.0. Binary: `x86_64 arm64`. The log has 40 PASS lines, 0 FAIL and 0 WARN. (The one line containing "fail" is a test name, "Render should fail".) Log: `release_build_1.5.0/auval_release_installed.log`. Headless only. This is not a Logic test. |
-| The release AU's binary versus the earlier 1.5.0 build | The two binaries differ. The differing strings I checked are only the build time and compile date. `src/dsp/ReverbEngine.cpp` matches the release-prep backup byte for byte. I did not diff the full binaries. |
-| VST3 validation with pluginval 1.0.4 (Tracktion, strictness 5) on the exact release VST3 (`reverb/release_build_1.5.0/VintageVerb_artefacts/Release/VST3/Vintage Verb.vst3`) | **Verified: SUCCESS, exit 0.** 19 test groups run and completed, 0 failures, 0 warnings. Plugin reported as `VintageVerbProject: Vintage Verb v1.5.0`. Tests: scan, cold and warm open, plugin info and programs, editor (including open during processing), audio processing, state, automation, editor automation, parameter listing, auval, bus layouts. Log: `release_build_1.5.0/pluginval_vst3_release_1.5.0.log`; console: `release_build_1.5.0/pluginval_vst3_release_1.5.0.stdout.txt`. pluginval was downloaded from the official `Tracktion/pluginval` release v1.0.4 (macOS zip, Developer ID signed by Tracktion Software Corp, notarized). |
-| Steinberg VST3 validator (VST 3.8.1, built from the official `steinbergmedia/vst3sdk` source, universal arm64 + x86_64) on the exact release VST3 | **Verified: 47 tests passed, 0 failed, exit 0.** One warning: the bundle has a `moduleinfo.json` and the factory also exports `IPluginCompatibility`; the validator says `moduleinfo.json` is preferred. Not a failure. The log also lists 15 notes saying 64-bit (double) audio processing is not supported; the plug-in processes 32-bit only, which is a limitation, not a failure. Log: `release_build_1.5.0/steinberg_validator_release_1.5.0.log`. Build log: `reverb/vst3sdk_validator_work/build_validator.log`. Extensive tests (`-e`) were not run. |
-| Package payload and destinations | **Verified by inspection, not by installing.** `pkgutil --expand-full` and `lsbom`: 77 payload files, owners root:wheel, install-location `/`, relocatable false. Destinations: `/Applications/Vintage Verb.app`, `/Library/Audio/Plug-Ins/Components/Vintage Verb.component`, `/Library/Audio/Plug-Ins/VST3/Vintage Verb.vst3`. None of these paths exists on this Mac, so the package would not overwrite a copy. |
-| Installing the package and checking the installed files | **Not tested.** The package has not been installed. Installing requires an administrator password. |
-| Standalone app launch from the release build | **Not tested** |
-| Snapshot tool (visual check) | **Not built or run** in this release |
-| Intel Mac hardware | **Not tested.** The Intel code is in the binaries (see above), but no Intel machine was used. |
+| Release build, arm64 + x86_64, deployment target 11.0 | **Verified.** Built clean. Folder: `release_build_1.5.0_candidate/`. |
+| Architectures in AU, VST3 and standalone binaries (`lipo -archs`) | **Verified:** `x86_64 arm64` for all three |
+| Valhalla preset names in the binaries (`strings`) | **Verified:** 0 hits in all three |
+| Bundle identifier, version, AU identity | **Verified:** `com.vintageverbproject.vintageverb`, 1.5.0. AU manufacturer `Vvrb`, subtype `Vvrb`, type `aufx`. |
+| Bundle signature (ad hoc, `codesign --verify --deep --strict`) | **Verified** for all three bundles, in the package staging folder. Ad hoc only, not Developer ID. |
+| DSP unit tests (`tests/run_tests.sh`) | **Verified:** 50 passed, 0 failed. Click regression PASS. |
+| Headless controls check (public build) | **Verified:** 100 passed, 0 failed. (The earlier 1.5.0 build ran 260 checks, including one per Valhalla preset.) |
+| Headless plug-in check (public build) | **Verified:** 118 passed, 0 failed. Includes the hostile-state test. (The earlier build ran 1237 checks, including seven per Valhalla preset.) |
+| Headless UI check (public build) | **Verified:** 470 passed, 0 failed |
+| Same checks on the internal build (all 175 presets, not shipped) | **Verified:** controls 260 / 0, plug-in 1238 / 0, UI 470 / 0 |
+| `auval -v aufx Vvrb Vvrb` on the **installed** public-build AU | **Verified: AU VALIDATION SUCCEEDED.** 40 PASS lines, 0 FAIL. Log: `release_build_1.5.0_candidate/auval_candidate.log`. Headless only. This is not a Logic test. |
+| pluginval 1.0.4 (Tracktion, strictness 5) on the public-build VST3 | **Verified: SUCCESS, exit 0.** Log: `release_build_1.5.0_candidate/pluginval_vst3_candidate.log`. |
+| Steinberg VST3 validator (VST 3.8.1, universal) on the public-build VST3 | **Verified: 47 tests passed, 0 failed.** The bundle has a `moduleinfo.json` and also exports `IPluginCompatibility`; the validator prefers `moduleinfo.json`. Not a failure. The log lists 64-bit (double) audio processing as not supported; this is the 32-bit limitation below. Log: `release_build_1.5.0_candidate/steinberg_validator_candidate.log`. Extensive tests (`-e`) were not run. |
+| Package payload | **Verified by inspection.** `pkgutil --expand-full`: 77 entries, all owned root:wheel in the BOM, install location `/`. Same entry count as the earlier package. No AppleDouble files in the payload. The BOM lists `._` companions for the code-signature folders; the installer behaviour for these is **not tested** (see below). |
+| Installing the package and checking the installed files | **Not tested.** The package has not been installed. Installing needs an administrator password. |
+| Standalone app launch from this build | **Not tested** |
+| Intel Mac hardware | **Not tested.** The Intel code is in the binaries, but no Intel machine was used. |
 
 ## Logic Pro, Ableton Live, FL Studio, REAPER, Cubase and others
 
 | Host | Status |
 |---|---|
-| Logic Pro | **Not tested.** Logic Pro is installed on this machine, but it was not opened to avoid interrupting your sessions. `auval` passing is a headless check and is not the same as loading the plug-in in Logic. |
-| Ableton Live | **Not tested** |
-| FL Studio | **Not tested** |
-| REAPER | **Not tested** |
-| Cubase | **Not tested** |
+| Logic Pro | **Not tested.** Logic Pro is installed on this machine, but was not opened to avoid interrupting your sessions. |
+| Ableton Live, FL Studio, REAPER, Cubase | **Not tested** |
 | Studio One, Bitwig, Pro Tools | **Not tested.** Pro Tools (AAX) is not in this release. |
 
-Nothing in this report confirms that any DAW loads, displays or automates Vintage Verb. Those steps need a real test.
+Nothing in this report confirms that any DAW loads, displays or automates Vintage Verb.
 
 ## Windows
 
 | Check | Status |
 |---|---|
-| Windows x64 VST3 build | **Needs real Windows machine.** Not built. No Windows toolchain on this Mac. |
+| Windows x64 VST3 build from the corrected source | **Needs real Windows machine.** Not built. |
 | Installer compile (Inno Setup) | **Needs real Windows machine.** Not compiled. |
 | Plug-in load in a Windows host | **Needs real Windows machine** |
 | Uninstall | **Needs real Windows machine** |
 
-See `windows/README-WINDOWS.md` for the exact steps.
-
-## Formats not in this release
-
-| Format | Status |
-|---|---|
-| AAX (Pro Tools) | **Not built.** The Avid AAX SDK is not on this machine and needs an Avid developer agreement. |
-| CLAP | **Not built.** JUCE 8.0.4 does not include CLAP. A third-party wrapper would be needed. Not evaluated for this release. |
-
 ## Known issues
 
-- **Limitation: 32-bit processing only.** The plug-in does not support 64-bit (double-precision) audio processing. The Steinberg validator reports this as unsupported (15 notes in its log). Hosts may fall back to 32-bit processing. What a given host does, and whether audio sounds the same, is untested. This is documented for 1.5.0 and is not changed: no DSP changes, and the approved sound is kept. Adding double-precision support would be a separate, explicitly approved task with its own tests and listening comparisons.
-- The VST3 bundle has both `moduleinfo.json` and `IPluginCompatibility` (validator warning). Harmless, not changed for 1.5.0.
+- **Limitation: 32-bit processing only.** The plug-in does not support 64-bit (double-precision) audio processing. Hosts may fall back to 32-bit processing. Not changed in 1.5.0.
+- **15 factory presets.** The ValhallaVintageVerb-derived presets are not in this build pending licence verification.
+- **AU resource-usage keys.** JUCE adds `network.client` and a broad file-access key to the AU `Info.plist`. They have no effect on the ad hoc signed bundle. They are unchanged in this build, pending compatibility testing in a sandboxed host.
 - Installers and plug-ins are not signed with a Developer ID, so the macOS installer needs the Open workaround (see README).
-- The plug-in window does not show a version number. Version 1.5.0 appears in the bundle metadata, the AU component version and the package, not in the window.
-- The package payload lists AppleDouble `._` entries for each bundle when inspected with `pkgutil --payload-files`. These are standard extended-attribute storage and are not a sign of a broken package, but they were not checked by an install.
-- **Duplicate copies on the development Mac.** The development machine has user-level copies in `~/Library/Audio/Plug-Ins/`. Installing the package adds system-level copies in `/Library/Audio/Plug-Ins/`. Hosts may list Vintage Verb twice. Remove the user-level copies first if you install the package on that Mac. Backups of the earlier copies are in `reverb/backup_before_release_candidate_1.5.0/` and `reverb/backup_before_1.5.0_install/`. This does not affect friends who only install the package.
-- **User presets** are saved in `~/Library/Application Support/Vintage Verb/Presets/` (`*.vvpreset`). The package and the uninstall script do not touch this folder (checked in `src/Presets.cpp` and `uninstall-macos.sh`). Not tested by an install.
+- The plug-in window does not show a version number. Version 1.5.0 appears in the bundle metadata and the package.
+- **Duplicate copies on the development Mac.** The development machine has user-level copies in `~/Library/Audio/Plug-Ins/`. Installing the package adds system-level copies. Hosts may list Vintage Verb twice. The candidate AU was installed to the user folder for the auval run; the earlier copy is backed up in `backup_before_1.5.0_fix_20261207/installed/`.
+- **User presets** are saved in `~/Library/Application Support/Vintage Verb/Presets/` (`*.vvpreset`). The package and the uninstall script do not touch this folder.
